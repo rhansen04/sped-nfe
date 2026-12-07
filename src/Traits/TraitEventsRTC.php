@@ -539,8 +539,9 @@ trait TraitEventsRTC
             . "<verAplic>{$verAplic}</verAplic>"
             . "<tpEventoAut>{$std->tpEventoAut}</tpEventoAut>"
             . "<nProtEvento>{$std->nProtEvento}</nProtEvento>";
+        //NT 2026.011 P23-20/P23-30: cancelar o 211122 vai ao Ambiente Nacional, os demais à SVRS
         return $this->sefazEvento(
-            'SVRS',
+            self::ufDestinoEventoRtc(110001, (int) $std->tpEventoAut),
             $std->chNFe,
             $tpEvento,
             $std->nSeqEvento ?? 1,
@@ -767,6 +768,217 @@ trait TraitEventsRTC
             null,
             null
         );
+    }
+
+    /**
+     * Evento: Solicitação de Apropriação de Crédito de CBS relativo a bens recebidos em devolução de vendas
+     * anteriores a janeiro/2027 (NT 2026.011, item 2.13)
+     * Modelo: NF-e modelo 55
+     * Autor do Evento: Emitente (se tpNF=0-Entrada, tpAutor=1) ou Destinatário (se tpNF=1-Saída, tpAutor=2)
+     * Código do Tipo de Evento: 211122. Autorizado EXCLUSIVAMENTE no Ambiente Nacional (cOrgao=91, rej. 1355).
+     * Evento não incremental, passível de cancelamento (110001). Só pode haver um ativo por NF-e (rej. 825).
+     *
+     * $std = (object) [
+     *     'chNFe' => '12345678901234567890123456789012345678901234',
+     *     'nSeqEvento' => 1,
+     *     'tpAutor' => 1,  //1=Emitente, 2=Destinatário
+     *     'itens' => [(object) ['item' => 1, 'vCredCBS' => 12.34]] //1 a 990 itens, nItem sem repetição
+     * ];
+     *
+     * @param stdClass $std
+     * @param string|null $verAplic
+     * @return string
+     * @throws InvalidArgumentException
+     */
+    public function sefazApropriacaoCreditoCBSDevolucao(stdClass $std, ?string $verAplic = null): string
+    {
+        //apenas 55
+        $this->checkModel($std);
+        $tpAutor = (string) ($std->tpAutor ?? '');
+        if (!in_array($tpAutor, ['1', '2'], true)) {
+            throw new InvalidArgumentException('tpAutor deve ser 1 (Emitente) ou 2 (Destinatário).');
+        }
+        $itens = $std->itens ?? [];
+        if (!is_array($itens) || count($itens) < 1 || count($itens) > 990) {
+            throw new InvalidArgumentException('Informe de 1 a 990 itens (gCreditoCBS).');
+        }
+        $verAplic = $this->resolveVerAplic($verAplic);
+        $tpEvento = '211122';
+        $tagAdic = "<cOrgaoAutor>{$this->cUF}</cOrgaoAutor>"
+            . "<tpAutor>{$tpAutor}</tpAutor>"
+            . "<verAplic>{$verAplic}</verAplic>";
+        $vistos = [];
+        foreach ($itens as $item) {
+            $nItem = (int) ($item->item ?? 0);
+            if ($nItem < 1 || $nItem > 990) {
+                throw new InvalidArgumentException('nItem deve estar entre 1 e 990.');
+            }
+            if (isset($vistos[$nItem])) {
+                throw new InvalidArgumentException("nItem {$nItem} duplicado (rej. 215).");
+            }
+            $vistos[$nItem] = true;
+            if (!isset($item->vCredCBS) || !is_numeric($item->vCredCBS) || $item->vCredCBS < 0) {
+                throw new InvalidArgumentException("vCredCBS inválido no item {$nItem}.");
+            }
+            $vc = number_format((float) $item->vCredCBS, 2, '.', '');
+            $tagAdic .= "<gCreditoCBS nItem=\"{$nItem}\"><vCredCBS>{$vc}</vCredCBS></gCreditoCBS>";
+        }
+        return $this->sefazEvento(
+            self::ufDestinoEventoRtc(211122),
+            $std->chNFe,
+            $tpEvento,
+            $std->nSeqEvento ?? 1,
+            $tagAdic,
+            null,
+            null
+        );
+    }
+
+    /**
+     * Evento: Aceite de crédito na apuração por emissão de nota de débito (NT 2026.011, item 2.17)
+     * Permitir ao fornecedor (destinatário da NF-e de débito) informar se concorda com os valores da nota de
+     * débito emitida pelo adquirente, que serão lançados a crédito na apuração assistida de IBS e CBS.
+     * Modelo: NF-e modelo 55, Autor do Evento: Destinatário da NF-e (tpAutor=2), Código do Tipo de Evento: 211134
+     * Evento substitutivo, não cancelável. Exigido para nota de débito tpNFDebito=09. Autorizado na SVRS.
+     *
+     * $std = (object) [
+     *     'chNFe' => '12345678901234567890123456789012345678901234',
+     *     'nSeqEvento' => 1,
+     *     'indAceitacao' => 1 //0=Não aceite, 1=Aceite
+     * ];
+     *
+     * @param stdClass $std
+     * @param string|null $verAplic
+     * @return string
+     * @throws InvalidArgumentException
+     */
+    public function sefazAceiteCreditoNotaDebito(stdClass $std, ?string $verAplic = null): string
+    {
+        //apenas 55
+        $this->checkModel($std);
+        $ind = (string) ($std->indAceitacao ?? '');
+        if (!in_array($ind, ['0', '1'], true)) {
+            throw new InvalidArgumentException('indAceitacao deve ser 0 (Não aceite) ou 1 (Aceite).');
+        }
+        $verAplic = $this->resolveVerAplic($verAplic);
+        $tpEvento = '211134';
+        $tagAdic = "<cOrgaoAutor>{$this->cUF}</cOrgaoAutor>"
+            . "<tpAutor>2</tpAutor>" //2=Empresa destinatária
+            . "<verAplic>{$verAplic}</verAplic>"
+            . "<indAceitacao>{$ind}</indAceitacao>";
+        return $this->sefazEvento(
+            self::ufDestinoEventoRtc(211134),
+            $std->chNFe,
+            $tpEvento,
+            $std->nSeqEvento ?? 1,
+            $tagAdic,
+            null,
+            null
+        );
+    }
+
+    /**
+     * Evento: Apresentação para Desembaraço Fiscal em área incentivada (NT 2026.011, item 2.26)
+     * Autor do Evento: FISCO (tpAutor=5) - contribuinte comum não envia, a SEFAZ rejeitará.
+     * Disponível por completude da lib. Código do Tipo de Evento: 412150, SVRS, cancelável via 110001.
+     *
+     * $std->xObs opcional (1 a 255 caracteres)
+     *
+     * @param stdClass $std
+     * @param string|null $verAplic
+     * @return string
+     */
+    public function sefazDesembaracoAreaIncentivadaApresentacao(stdClass $std, ?string $verAplic = null): string
+    {
+        return $this->sefazDesembaracoAreaIncentivada($std, 412150, $verAplic);
+    }
+
+    /**
+     * Evento: Conclusão do Desembaraço Fiscal em área incentivada (NT 2026.011, item 2.27)
+     * Autor do Evento: FISCO (tpAutor=5). Código do Tipo de Evento: 412154, SVRS, cancelável via 110001.
+     *
+     * @param stdClass $std
+     * @param string|null $verAplic
+     * @return string
+     */
+    public function sefazDesembaracoAreaIncentivadaConclusao(stdClass $std, ?string $verAplic = null): string
+    {
+        return $this->sefazDesembaracoAreaIncentivada($std, 412154, $verAplic);
+    }
+
+    /**
+     * Monta os eventos 412150 e 412154 (mesmo leiaute: e412150/e412154_v1.00.xsd)
+     * @param stdClass $std
+     * @param int $tpEvento
+     * @param string|null $verAplic
+     * @return string
+     */
+    protected function sefazDesembaracoAreaIncentivada(stdClass $std, int $tpEvento, ?string $verAplic): string
+    {
+        //apenas 55
+        $this->checkModel($std);
+        $verAplic = $this->resolveVerAplic($verAplic);
+        $tagAdic = "<cOrgaoAutor>{$this->cUF}</cOrgaoAutor>"
+            . "<tpAutor>5</tpAutor>" //5=Fisco
+            . "<verAplic>{$verAplic}</verAplic>";
+        if (isset($std->xObs) && $std->xObs !== '') {
+            $xObs = (string) $std->xObs;
+            if (mb_strlen($xObs) > 255) {
+                throw new InvalidArgumentException('xObs aceita no máximo 255 caracteres.');
+            }
+            $xObs = htmlspecialchars($xObs, ENT_XML1 | ENT_QUOTES, 'UTF-8');
+            $tagAdic .= "<xObs>{$xObs}</xObs>";
+        }
+        return $this->sefazEvento(
+            self::ufDestinoEventoRtc($tpEvento),
+            $std->chNFe,
+            (string) $tpEvento,
+            $std->nSeqEvento ?? 1,
+            $tagAdic,
+            null,
+            null
+        );
+    }
+
+    /**
+     * Destino (sigla do ambiente autorizador) dos eventos RTC da NT 2026.011.
+     * 211122 e o cancelamento (110001) do 211122 => 'AN' (Ambiente Nacional, cOrgao 91);
+     * todos os demais => 'SVRS' (cOrgao 92). Rejeições 1355/1356 se enviado ao ambiente errado.
+     * @param int $tpEvento
+     * @param int|null $tpEventoAut Evento cancelado (somente para 110001)
+     * @return string 'AN' | 'SVRS'
+     */
+    public static function ufDestinoEventoRtc(int $tpEvento, ?int $tpEventoAut = null): string
+    {
+        if ($tpEvento === 211122) {
+            return 'AN';
+        }
+        if ($tpEvento === 110001 && $tpEventoAut === 211122) {
+            return 'AN';
+        }
+        return 'SVRS';
+    }
+
+    /**
+     * Impede o envio de evento da NT 2026.011 ao ambiente autorizador errado
+     * (211122 apenas AN; 211134, 412150 e 412154 apenas SVRS).
+     * @param int $tpEvento
+     * @param string $uf
+     * @return void
+     * @throws InvalidArgumentException
+     */
+    protected function checkDestinoEventoRtc(int $tpEvento, string $uf): void
+    {
+        if ($tpEvento === 211122 && $uf !== 'AN') {
+            throw new InvalidArgumentException(
+                "O evento 211122 só é autorizado no Ambiente Nacional (AN), recebido [$uf]."
+            );
+        }
+        if (in_array($tpEvento, [211134, 412150, 412154], true) && $uf !== 'SVRS') {
+            throw new InvalidArgumentException(
+                "O evento $tpEvento só é autorizado na SVRS, recebido [$uf]."
+            );
+        }
     }
 
     /**

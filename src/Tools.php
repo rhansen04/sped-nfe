@@ -1146,6 +1146,11 @@ class Tools extends ToolsCommon
             212110 => ['versao' => '1.00', 'nome' => 'envEvento'],
             212120 => ['versao' => '1.00', 'nome' => 'envEvento'],
             211124 => ['versao' => '1.00', 'nome' => 'envEvento'],
+            //NT 2026.011 - Lote 1
+            211122 => ['versao' => '1.00', 'nome' => 'envEvento'],
+            211134 => ['versao' => '1.00', 'nome' => 'envEvento'],
+            412150 => ['versao' => '1.00', 'nome' => 'envEvento'],
+            412154 => ['versao' => '1.00', 'nome' => 'envEvento'],
         ];
         $verEvento = $this->urlVersion;
         if (!empty($eventos[$tpEvento])) {
@@ -1153,6 +1158,8 @@ class Tools extends ToolsCommon
             $verEvento = $evt['versao'];
         }
         $ignore = $tpEvento == self::EVT_EPEC;
+        //NT 2026.011: 211122 apenas no Ambiente Nacional, os demais eventos RTC novos apenas na SVRS
+        $this->checkDestinoEventoRtc($tpEvento, $uf);
         $servico = 'RecepcaoEvento';
         $this->checkContingencyForWebServices($servico);
         $this->servico($servico, $uf, $this->tpAmb, $ignore);
@@ -1191,6 +1198,9 @@ class Tools extends ToolsCommon
                     112130,
                     112140,
                     112150,
+                    211134, //NT 2026.011
+                    412150, //NT 2026.011
+                    412154, //NT 2026.011
                     self::EVT_INSUCESSO_ENTREGA,
                     self::EVT_CANCELA_INSUCESSO_ENTREGA,
                 ]
@@ -1546,6 +1556,24 @@ class Tools extends ToolsCommon
             case 212120:
                 $std->alias = 'envEvento';
                 $std->desc = 'Manifestação sobre Pedido de Transferência de Crédito de CBS em Operação de Sucessão';
+                break;
+            //NT 2026.011 - Lote 1 (descEvento conforme os XSD PL_010i e211122, e211134, e412150, e412154)
+            case 211122:
+                $std->alias = 'envEvento';
+                $std->desc = 'Solicitação de Apropriação de Crédito de CBS relativo a bens recebidos em devolução '
+                    . 'de vendas anteriores a janeiro/2027';
+                break;
+            case 211134:
+                $std->alias = 'envEvento';
+                $std->desc = 'Aceite de crédito na apuração por emissão de nota de débito';
+                break;
+            case 412150:
+                $std->alias = 'envEvento';
+                $std->desc = 'Apresentação para Desembaraço Fiscal em área incentivada';
+                break;
+            case 412154:
+                $std->alias = 'envEvento';
+                $std->desc = 'Conclusão do Desembaraço Fiscal em área incentivada';
                 break;
             default:
                 $msg = "O código do tipo de evento informado não corresponde a "
