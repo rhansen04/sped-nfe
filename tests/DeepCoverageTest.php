@@ -1348,13 +1348,14 @@ class DeepCoverageTest extends NFeTestCase
         $this->assertEquals('ISTot', $result->nodeName);
     }
 
-    public function testTagISTotReturnsNullWhenEmpty(): void
+    public function testTagISTotWithZeroIsKept(): void
     {
         $make = new Make();
         $std = new stdClass();
         $std->vIS = 0;
         $result = $make->tagISTot($std);
-        $this->assertNull($result);
+        $this->assertInstanceOf(\DOMElement::class, $result);
+        $this->assertEquals('0.00', $result->nodeValue);
     }
 
     public function testTagISSQNTotWithAllFields(): void

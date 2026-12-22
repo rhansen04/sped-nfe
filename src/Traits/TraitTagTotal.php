@@ -548,9 +548,7 @@ trait TraitTagTotal
         $identificador = "W31 ISTot -";
         $vIS = $std->vIS ?? ($this->stdIStot->vIS ?? 0);
         $this->stdTot->vIS = $vIS;
-        if (empty($vIS)) {
-            return null;
-        }
+        //W31-20 (rejeição 1117): o total é exigido se algum item tiver o grupo IS, mesmo com vIS zero
         $istot = $this->dom->createElement('ISTot');
         $this->dom->addChild(
             $istot,

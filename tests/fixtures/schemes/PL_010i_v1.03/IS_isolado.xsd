@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Só para teste: declara o elemento IS com o tipo TIS do arquivo oficial ao lado (PL_010i v1.03). -->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+    <xs:include schemaLocation="DFeTiposBasicos_v1.00.xsd"/>
+    <xs:element name="IS" type="TIS"/>
+    <xs:element name="ISTot" type="TISTot"/>
+</xs:schema>
