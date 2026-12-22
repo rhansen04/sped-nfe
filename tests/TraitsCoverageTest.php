@@ -328,7 +328,6 @@ class TraitsCoverageTest extends TestCase
         $std->item = 1;
         $std->CSTIS = '02';
         $std->cClassTribIS = '003';
-        $std->vIS = 3.00;
         $is = $this->make->tagIS($std);
 
         $this->assertInstanceOf(\DOMElement::class, $is);
